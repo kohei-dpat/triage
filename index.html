@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>TriageMaster - 災害トリアージ学習</title>
+    
+    <!-- PWA（スマホで本物のアプリのように全画面起動する設定） -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="トリアージ">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <!-- Tailwind CSS (デザイン用) -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- FontAwesome (アイコン用) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* スマホ向けの引っ張り更新（Pull-to-refresh）を防止 */
+        html, body {
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* スケールアニメーション */
+        .scale-up {
+            animation: scaleUp 0.3s ease-out forwards;
+        }
+        @keyframes scaleUp {
+            from { transform: scale(0.95); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans flex flex-col antialiased selection:bg-rose-500 selection:text-white">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-950/80 backdrop-blur border-b border-slate-800 sticky top-0 z-50 px-4 py-3 pt-6 md:pt-3">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid font-bold text-rose-500 fa-kit-medical text-xl animate-pulse"></i>
+                <h1 class="text-lg font-black tracking-wider bg-gradient-to-r from-slate-100 to-slate-400 bg-clip-text text-transparent">TriageMaster</h1>
+            </div>
+            <div id="score-badge" class="hidden text-xs bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full text-slate-300">
+                <span id="current-index">0</span> / <span id="total-questions">0</span> 問
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col justify-center">
+        
+        <!-- START画面 -->
+        <div id="screen-start" class="scale-up text-center space-y-8 py-8">
+            <div class="space-y-3">
+                <div class="inline-flex p-3 bg-rose-500/10 border border-rose-500/20 rounded-2xl text-rose-400 text-3xl mb-2">
+                    <i class="fa-solid fa-person-shelter"></i>
+                </div>
+                <h2 class="text-2xl font-black">START法 訓練ミッション</h2>
+                <p class="text-sm text-slate-400 leading-relaxed max-w-xs mx-auto">
+                    災害現場を想定したリアルタイム判断。1問30秒以内に、命の優先度（トリアージ区分）を正しく判定せよ。
+                </p>
+            </div>
+
+            <div class="bg-slate-950/40 border border-slate-800/80 rounded-2xl p-4 text-left space-y-3 text-xs text-slate-400">
+                <div class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold shrink-0">赤</span>
+                    <p class="pt-0.5"><strong class="text-slate-200">最優先治療（緊急）：</strong> 呼吸・循環・意識のいずれかに致命的な異常あり。</p>
+                </div>
+                <div class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold shrink-0">黄</span>
+                    <p class="pt-0.5"><strong class="text-slate-200">待機的治療（準緊急）：</strong> 今すぐ命の危険はないが、早期処置が必要（歩行不可）。</p>
+                </div>
+                <div class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold shrink-0">緑</span>
+                    <p class="pt-0.5"><strong class="text-slate-200">軽症（保留）：</strong> 自力で歩行が可能。</p>
+                </div>
+                <div class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-slate-700 text-slate-300 flex items-center justify-center font-bold shrink-0">黒</span>
+                    <p class="pt-0.5"><strong class="text-slate-200">不搬送（死亡）：</strong> 自発呼吸がなく、気道確保しても回復しない。</p>
+                </div>
+            </div>
+
+            <button id="btn-start" class="w-full bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-rose-950/50 transition-all active:scale-95 text-base cursor-pointer">
+                訓練を開始する <i class="fa-solid fa-chevron-right ml-1 text-sm"></i>
+            </button>
+        </div>
+
+        <!-- QUIZ画面 -->
+        <div id="screen-quiz" class="hidden scale-up flex-1 flex flex-col justify-between py-2 space-y-4">
+            <!-- タイマーと状況カード -->
+            <div class="space-y-4">
+                <div class="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-800">
+                    <div id="timer-bar" class="bg-gradient-to-r from-amber-500 to-rose-500 h-full w-full transition-all duration-1000 ease-linear"></div>
+                </div>
+
+                <!-- 傷病者カード -->
+                <div class="bg-gradient-to-b from-slate-950 to-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4">
+                    <div class="flex justify-between items-center">
+                        <span id="case-id" class="text-xs font-mono text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-md">CASE 01</span>
+                        <div class="flex items-center gap-1.5 text-amber-400 text-xs font-bold">
+                            <i class="fa-solid fa-clock animate-pulse"></i>
+                            <span id="timer-text">30</span>秒
+                        </div>
+                    </div>
+                    <p id="question-text" class="text-base font-bold text-slate-100 leading-relaxed pt-2">
+                        ここに傷病者の状況テキストが表示されます。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 選択肢（トリアージカラー） -->
+            <div id="choices-container" class="grid grid-cols-2 gap-3 pb-4">
+                <button data-color="緑" class="choice-btn group bg-emerald-950/40 hover:bg-emerald-900/40 border border-emerald-500/30 hover:border-emerald-500/60 p-4 rounded-2xl flex flex-col items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                    <span class="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center text-xs text-slate-950 font-black shadow-lg shadow-emerald-950">緑</span>
+                    <span class="text-xs font-bold text-emerald-400">軽症</span>
+                </button>
+                <button data-color="黄" class="choice-btn group bg-amber-950/40 hover:bg-amber-900/40 border border-amber-500/30 hover:border-amber-500/60 p-4 rounded-2xl flex flex-col items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                    <span class="w-6 h-6 rounded-full bg-amber-500 flex items-center justify-center text-xs text-slate-950 font-black shadow-lg shadow-amber-950">黄</span>
+                    <span class="text-xs font-bold text-amber-400">準緊急</span>
+                </button>
+                <button data-color="赤" class="choice-btn group bg-rose-950/40 hover:bg-rose-900/40 border border-rose-500/30 hover:border-rose-500/60 p-4 rounded-2xl flex flex-col items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                    <span class="w-6 h-6 rounded-full bg-rose-500 flex items-center justify-center text-xs text-slate-950 font-black shadow-lg shadow-rose-950">赤</span>
+                    <span class="text-xs font-bold text-rose-400">緊急</span>
+                </button>
+                <button data-color="黒" class="choice-btn group bg-slate-950/60 hover:bg-slate-900/60 border border-slate-700/40 hover:border-slate-600/60 p-4 rounded-2xl flex flex-col items-center gap-2 transition-all active:scale-95 cursor-pointer">
+                    <span class="w-6 h-6 rounded-full bg-slate-600 flex items-center justify-center text-xs text-slate-950 font-black shadow-lg shadow-slate-950">黒</span>
+                    <span class="text-xs font-bold text-slate-400">不搬送</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 解説画面 -->
+        <div id="screen-feedback" class="hidden scale-up space-y-5 py-2">
+            <div class="text-center space-y-1">
+                <div id="feedback-icon" class="text-4xl"></div>
+                <h3 id="feedback-title" class="text-xl font-black"></h3>
+                <p class="text-xs text-slate-400">
+                    あなたの選択: <span id="user-choice" class="font-bold"></span> | 
+                    正解: <span id="correct-choice" class="font-bold"></span>
+                </p>
+            </div>
+
+            <!-- アルゴリズム解説 -->
+            <div class="bg-slate-950 border border-slate-800 rounded-3xl p-5 space-y-4">
+                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fa-solid fa-diagram-project text-rose-500"></i> START法 判定プロセス
+                </h4>
+                
+                <div id="flowchart" class="space-y-2 text-xs">
+                    <!-- 動的にステップが生成されます -->
+                </div>
+
+                <div class="border-t border-slate-800/80 pt-3">
+                    <p id="explanation-text" class="text-xs text-slate-300 leading-relaxed">
+                        解説テキストがここに入ります。
+                    </p>
+                </div>
+            </div>
+
+            <button id="btn-next" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold py-3.5 px-6 rounded-2xl transition-all active:scale-95 text-sm cursor-pointer">
+                次の問題へ <i class="fa-solid fa-arrow-right ml-1"></i>
+            </button>
+        </div>
+
+        <!-- RESULT画面 -->
+        <div id="screen-result" class="hidden scale-up text-center space-y-6 py-6">
+            <div class="space-y-2">
+                <div class="inline-flex p-4 bg-amber-500/10 border border-amber-500/20 rounded-full text-amber-400 text-4xl mb-2">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <h2 class="text-2xl font-black">訓練ミッション完了</h2>
+                <p class="text-xs text-slate-400">判定の精度とスピードの結果です</p>
+            </div>
+
+            <!-- スコアボード -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400 mb-1">正解率</div>
+                    <div class="text-3xl font-black text-rose-500"><span id="result-score">0</span><span class="text-sm font-normal text-slate-400">%</span></div>
+                </div>
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+                    <div class="text-xs text-slate-400 mb-1">平均判断速度</div>
+                    <div class="text-3xl font-black text-amber-500"><span id="result-speed">0.0</span><span class="text-sm font-normal text-slate-400">秒</span></div>
+                </div>
+            </div>
+
+            <!-- 間違えた問題のログ -->
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 text-left space-y-2.5">
+                <h4 class="text-xs font-bold text-slate-400"><i class="fa-solid fa-clock-rotate-left mr-1"></i> 訓練ログ</h4>
+                <div id="result-logs" class="space-y-2 max-h-40 overflow-y-auto pr-1 text-xs">
+                    <!-- ログがここに挿入されます -->
+                </div>
+            </div>
+
+            <button id="btn-restart" class="w-full bg-slate-100 hover:bg-white text-slate-950 font-bold py-4 px-6 rounded-2xl transition-all active:scale-95 text-base cursor-pointer">
+                もう一度訓練する
+            </button>
+        </div>
+
+    </main>
+
+    <!-- フッター -->
+    <footer class="py-4 text-center text-[10px] text-slate-600 border-t border-slate-950 max-w-md mx-auto w-full">
+        © 2026 TriageMaster Mobile App Prototyping.
+    </footer>
+
+    <!-- アプリのプログラム処理 -->
+    <script>
+        // クイズ問題データ
+        const questions = [
+            {
+                id: "CASE 01",
+                text: "50歳男性。がれきに挟まれている。呼びかけに辛うじて目を開けるが、自力歩行は不可。自発呼吸は毎分24回。手首の動脈（橈骨動脈）は弱いが触れる。「手を握って」という指示に従うことができる。",
+                correct: "黄",
+                steps: [
+                    { label: "1. 自力歩行の評価", val: "不可（黄/赤/黒の可能性）", checked: true },
+                    { label: "2. 呼吸数の評価", val: "24回/分（30回未満 ＝ クリア）", checked: true },
+                    { label: "3. 循環の評価", val: "橈骨動脈が触れる ＝ クリア", checked: true },
+                    { label: "4. 意識レベルの評価", val: "指示に従える（応答あり ＝ 黄）", checked: true, highlighted: true }
+                ],
+                explanation: "自力歩行はできませんが、呼吸数は30回/分未満、橈骨動脈も触知可能で、簡単な指示に従う意思の疎通ができるため、遅延対応可能な「黄（準緊急）」と判定します。"
+            },
+            {
+                id: "CASE 02",
+                text: "22歳女性。衝突事故車両の近くで倒れている。歩行不可。自発呼吸は見られないが、気道確保を行ったところ、大きな呼吸を毎分14回で開始した。橈骨動脈はしっかり触れる。",
+                correct: "赤",
+                steps: [
+                    { label: "1. 自力歩行の評価", val: "不可（黄/赤/黒の可能性）", checked: true },
+                    { label: "2. 呼吸数の評価", val: "当初なし → 気道確保で14回/分（赤確定）", checked: true, highlighted: true },
+                    { label: "3. 循環の評価", val: "評価スキップ（呼吸異常のため）", checked: false },
+                    { label: "4. 意識レベルの評価", val: "評価スキップ", checked: false }
+                ],
+                explanation: "当初は自発呼吸がありませんでしたが、気道確保によって呼吸が再開した場合は、最優先で治療・搬送が必要な「赤（緊急）」に該当します。"
+            },
+            {
+                id: "CASE 03",
+                text: "35歳女性。頭部から出血があるが、周囲の呼びかけに対して「大丈夫です、動けます」と応じ、自分で歩いて救護所に移動してきた。呼吸・脈拍ともに安定している。",
+                correct: "緑",
+                steps: [
+                    { label: "1. 自力歩行の評価", val: "自力歩行可能（緑確定）", checked: true, highlighted: true },
+                    { label: "2. 呼吸数の評価", val: "評価スキップ", checked: false },
+                    { label: "3. 循環の評価", val: "評価スキップ", checked: false },
+                    { label: "4. 意識レベルの評価", val: "評価スキップ", checked: false }
+                ],
+                explanation: "頭部の受傷はあるものの、災害トリアージ（START法）の第一大原則として「自力で歩行ができる傷病者」はすべて一律で「緑（軽症）」に分類されます。"
+            },
+            {
+                id: "CASE 04",
+                text: "60歳男性。倒壊した壁の下敷きになっていた。歩行不可。自発呼吸はなく、気道確保を2回試みたが、呼吸は再開しなかった。橈骨動脈の拍動も触れない。",
+                correct: "黒",
+                steps: [
+                    { label: "1. 自力歩行の評価", val: "不可", checked: true },
+                    { label: "2. 呼吸数の評価", val: "なし → 気道確保しても変化なし（黒確定）", checked: true, highlighted: true },
+                    { label: "3. 循環の評価", val: "評価スキップ", checked: false },
+                    { label: "4. 意識レベルの評価", val: "評価スキップ", checked: false }
+                ],
+                explanation: "自発呼吸がなく、気道確保を行っても呼吸が再開しない場合は、非常に厳しい状況ですが現場での救命対象外となり、「黒（不搬送/死亡）」と判定します。"
+            }
+        ];
+
+        // 状態管理変数
+        let currentIndex = 0;
+        let score = 0;
+        let timeLeft = 30;
+        let timerInterval = null;
+        let startTime = 0;
+        let elapsedTimes = [];
+        let userLogs = [];
+
+        // DOM要素の取得
+        const screenStart = document.getElementById('screen-start');
+        const screenQuiz = document.getElementById('screen-quiz');
+        const screenFeedback = document.getElementById('screen-feedback');
+        const screenResult = document.getElementById('screen-result');
+
+        const btnStart = document.getElementById('btn-start');
+        const btnNext = document.getElementById('btn-next');
+        const btnRestart = document.getElementById('btn-restart');
+
+        const scoreBadge = document.getElementById('score-badge');
+        const currentIdxText = document.getElementById('current-index');
+        const totalQuestionsText = document.getElementById('total-questions');
+
+        const caseIdText = document.getElementById('case-id');
+        const timerText = document.getElementById('timer-text');
+        const timerBar = document.getElementById('timer-bar');
+        const questionText = document.getElementById('question-text');
+        const choicesContainer = document.getElementById('choices-container');
+
+        const feedbackIcon = document.getElementById('feedback-icon');
+        const feedbackTitle = document.getElementById('feedback-title');
+        const userChoiceText = document.getElementById('user-choice');
+        const correctChoiceText = document.getElementById('correct-choice');
+        const flowchartContainer = document.getElementById('flowchart');
+        const explanationText = document.getElementById('explanation-text');
+
+        const resultScore = document.getElementById('result-score');
+        const resultSpeed = document.getElementById('result-speed');
+        const resultLogsContainer = document.getElementById('result-logs');
+
+        // イベントリスナーの登録
+        btnStart.addEventListener('click', startQuiz);
+        btnNext.addEventListener('click', nextQuestion);
+        btnRestart.addEventListener('click', resetQuiz);
+
+        document.querySelectorAll('.choice-btn').forEach(btn => {
+            btn.addEventListener('click', () => handleAnswer(btn.getAttribute('data-color')));
+        });
+
+        // クイズ開始
+        function startQuiz() {
+            screenStart.classList.add('hidden');
+            screenQuiz.classList.remove('hidden');
+            scoreBadge.classList.remove('hidden');
+            
+            currentIndex = 0;
+            score = 0;
+            elapsedTimes = [];
+            userLogs = [];
+            totalQuestionsText.textContent = questions.length;
+
+            loadQuestion();
+        }
+
+        // 問題の読み込み
+        function loadQuestion() {
+            if (timerInterval) clearInterval(timerInterval);
+            
+            currentIdxText.textContent = currentIndex + 1;
+            const q = questions[currentIndex];
+            
+            caseIdText.textContent = q.id;
+            questionText.textContent = q.text;
+            
+            // タイマーリセット
+            timeLeft = 30;
+            timerText.textContent = timeLeft;
+            timerBar.style.width = '100%';
+            
+            startTime = Date.now();
+            
+            // カウントダウン開始
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerText.textContent = timeLeft;
+                timerBar.style.width = `${(timeLeft / 30) * 100}%`;
+                
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    handleAnswer('時間切れ');
+                }
+            }, 1000);
+        }
+
+        // 回答処理
+        function handleAnswer(userAnswer) {
+            clearInterval(timerInterval);
+            const endTime = Date.now();
+            const timeTaken = Math.min(30, (endTime - startTime) / 1000);
+            elapsedTimes.push(timeTaken);
+
+            const q = questions[currentIndex];
+            const isCorrect = userAnswer === q.correct;
+            
+            if (isCorrect) score++;
+
+            // ログの記録
+            userLogs.push({
+                id: q.id,
+                isCorrect: isCorrect,
+                userAnswer: userAnswer,
+                correctAnswer: q.correct
+            });
+
+            // フィードバック画面のセットアップ
+            screenQuiz.classList.add('hidden');
+            screenFeedback.classList.remove('hidden');
+
+            if (userAnswer === '時間切れ') {
+                feedbackIcon.innerHTML = '⏱️';
+                feedbackTitle.textContent = '時間切れ！';
+                feedbackTitle.className = 'text-xl font-black text-amber-500';
+            } else if (isCorrect) {
+                feedbackIcon.innerHTML = '❤️';
+                feedbackTitle.textContent = '正しいトリアージです！';
+                feedbackTitle.className = 'text-xl font-black text-emerald-400';
+            } else {
+                feedbackIcon.innerHTML = '⚠️';
+                feedbackTitle.textContent = '見落としの危険があります！';
+                feedbackTitle.className = 'text-xl font-black text-rose-500';
+            }
+
+            userChoiceText.textContent = userAnswer;
+            correctChoiceText.textContent = q.correct;
+            explanationText.textContent = q.explanation;
+
+            // フローチャートの描画
+            flowchartContainer.innerHTML = '';
+            q.steps.forEach(step => {
+                const stepEl = document.createElement('div');
+                stepEl.className = `p-2.5 rounded-xl border flex justify-between items-center transition-all ${
+                    step.highlighted 
+                        ? 'bg-slate-900 border-rose-500/50 shadow-md shadow-rose-950/20' 
+                        : step.checked 
+                            ? 'bg-slate-900/60 border-slate-800 text-slate-400' 
+                            : 'bg-slate-950 border-slate-900/40 text-slate-600'
+                }`;
+
+                let checkIcon = '<i class="fa-regular fa-circle text-slate-700"></i>';
+                if (step.highlighted) {
+                    checkIcon = '<i class="fa-solid fa-star text-rose-400 animate-bounce"></i>';
+                } else if (step.checked) {
+                    checkIcon = '<i class="fa-solid fa-check text-slate-500"></i>';
+                }
+
+                stepEl.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        ${checkIcon}
+                        <span class="${step.highlighted ? 'font-bold text-slate-200' : ''}">${step.label}</span>
+                    </div>
+                    <span class="font-mono text-[11px] ${step.highlighted ? 'text-rose-400 font-bold' : 'text-slate-500'}">${step.val}</span>
+                `;
+                flowchartContainer.appendChild(stepEl);
+            });
+
+            // 最後の問題ならボタンのテキストを変更
+            if (currentIndex === questions.length - 1) {
+                btnNext.innerHTML = '総合結果を見る <i class="fa-solid fa-trophy ml-1 text-amber-400"></i>';
+            } else {
+                btnNext.innerHTML = '次の問題へ <i class="fa-solid fa-arrow-right ml-1"></i>';
+            }
+        }
+
+        // 次の問題、または結果画面へ
+        function nextQuestion() {
+            screenFeedback.classList.add('hidden');
+            
+            if (currentIndex < questions.length - 1) {
+                currentIndex++;
+                screenQuiz.classList.remove('hidden');
+                loadQuestion();
+            } else {
+                showResult();
+            }
+        }
+
+        // 結果画面の表示
+        function showResult() {
+            scoreBadge.classList.add('hidden');
+            screenResult.classList.remove('hidden');
+
+            // スコアとスピードの計算
+            const finalPercent = Math.round((score / questions.length) * 100);
+            const avgSpeed = (elapsedTimes.reduce((a, b) => a + b, 0) / questions.length).toFixed(1);
+
+            resultScore.textContent = finalPercent;
+            resultSpeed.textContent = avgSpeed;
+
+            // ログリストの生成
+            resultLogsContainer.innerHTML = '';
+            userLogs.forEach(log => {
+                const logEl = document.createElement('div');
+                logEl.className = `p-2.5 rounded-xl border flex justify-between items-center ${
+                    log.isCorrect ? 'bg-slate-900/40 border-slate-800/80' : 'bg-rose-950/10 border-rose-950/30'
+                }`;
+                
+                logEl.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <i class="${log.isCorrect ? 'fa-solid fa-circle-check text-emerald-500' : 'fa-solid fa-circle-xmark text-rose-500'}"></i>
+                        <span class="font-bold">${log.id}</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400">
+                        判定: <span class="text-slate-200 font-bold">${log.userAnswer}</span> 
+                        ${log.isCorrect ? '' : `(正解: <span class="text-rose-400 font-bold">${log.correctAnswer}</span>)`}
+                    </span>
+                `;
+                resultLogsContainer.appendChild(logEl);
+            });
+        }
+
+        // リスタート処理
+        function resetQuiz() {
+            screenResult.classList.add('hidden');
+            startQuiz();
+        }
+    </script>
+</body>
+</html>
